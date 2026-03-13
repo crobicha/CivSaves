@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
 import { getSaveById, deleteSave, incrementViewCount } from '@/lib/queries';
 import { deleteSaveFile, getDownloadUrl } from '@/lib/storage';
 import type { ApiError } from '@/types';
@@ -26,7 +26,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 // ─── DELETE /api/saves/:id ────────────────────────────────────────────────────
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     return NextResponse.json<ApiError>({ error: 'Authentication required' }, { status: 401 });
   }

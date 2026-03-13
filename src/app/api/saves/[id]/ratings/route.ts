@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { auth } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
 import { upsertRating, getUserRating, getSaveById } from '@/lib/queries';
 import type { ApiError } from '@/types';
 
@@ -9,7 +9,7 @@ type Params = { params: { id: string } };
 // ─── GET /api/saves/:id/ratings — get current user's rating ──────────────────
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     return NextResponse.json({ userRating: null });
   }
@@ -24,7 +24,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: NextRequest, { params }: Params) {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     return NextResponse.json<ApiError>({ error: 'Authentication required' }, { status: 401 });
   }
