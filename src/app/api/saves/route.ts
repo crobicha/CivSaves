@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSession } from '@/lib/auth';
+import { auth } from '@/lib/auth';;
 import { parseCiv5Save } from '@/lib/civ5parser';
 import { uploadSaveFile } from '@/lib/storage';
 import { createSave, listSaves, generateSlug } from '@/lib/queries';
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB — Civ5 saves are typically < 1 MB
 
 export async function POST(req: NextRequest) {
-  const session = await getSession();
+  const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json<ApiError>({ error: 'Authentication required' }, { status: 401 });
   }

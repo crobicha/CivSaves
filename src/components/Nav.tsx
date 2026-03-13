@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { signIn, signOut } from 'next-auth/react';
+import { signIn, signOut, useSession } from 'next-auth/react';
 
-interface NavProps {
-  user: { id: string; name?: string | null; image?: string | null } | null;
-}
+export function Nav() {
+  const { data: session } = useSession();
+  const user = session?.user ?? null;
 
-export function Nav({ user }: NavProps) {
   return (
     <nav className="border-b border-gold/20 bg-ink/80 backdrop-blur-sm sticky top-0 z-50">
       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">

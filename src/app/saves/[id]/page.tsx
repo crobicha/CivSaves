@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getSession } from '@/lib/auth';
+import { auth } from '@/lib/auth';;
 import { getSaveById, getComments, getUserRating } from '@/lib/queries';
 import { CIV_NAMES, LEADER_NAMES, DIFFICULTY_NAMES, SPEED_NAMES, SIZE_NAMES, ERA_NAMES, OPTION_NAMES, prettifyCityState } from '@/lib/civ5parser';
 import { CommentThread } from '@/components/CommentThread';

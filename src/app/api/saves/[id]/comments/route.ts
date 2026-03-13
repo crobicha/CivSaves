@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSession } from '@/lib/auth';
+import { auth } from '@/lib/auth';;
 import { getComments, createComment, deleteComment, getSaveById } from '@/lib/queries';
 import type { ApiError } from '@/types';
 
@@ -20,7 +20,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: NextRequest, { params }: Params) {
-  const session = await getSession();
+  const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json<ApiError>({ error: 'Authentication required' }, { status: 401 });
   }
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 // ─── DELETE /api/saves/:id/comments?commentId=xxx ────────────────────────────
 
 export async function DELETE(req: NextRequest, { params: _ }: Params) {
-  const session = await getSession();
+  const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json<ApiError>({ error: 'Authentication required' }, { status: 401 });
   }
