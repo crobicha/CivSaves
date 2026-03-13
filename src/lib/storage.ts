@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto';
 const client = new S3Client({
   region: process.env.STORAGE_REGION ?? 'auto',
   endpoint: process.env.STORAGE_ENDPOINT,
+  forcePathStyle: !!process.env.STORAGE_ENDPOINT, // required for MinIO and R2
   credentials: {
     accessKeyId: process.env.STORAGE_ACCESS_KEY_ID!,
     secretAccessKey: process.env.STORAGE_SECRET_ACCESS_KEY!,

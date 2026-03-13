@@ -3,6 +3,16 @@ import type { Save, Comment, SaveFilters, SavesListResponse } from '@/types';
 
 const PAGE_SIZE = 20;
 
+/** postgres.js sometimes returns jsonb columns as raw strings — ensure they are arrays. */
+function parseArrays<T extends Save>(save: T): T {
+  const parse = (v: unknown): string[] => {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string') { try { return JSON.parse(v); } catch { return []; } }
+    return [];
+  };
+  return { ...save, aiCivs: parse(save.aiCivs), cityStates: parse(save.cityStates), gameOptions: parse(save.gameOptions), dlc: parse(save.dlc) };
+}
+
 // ─── Saves ────────────────────────────────────────────────────────────────────
 
 export async function listSaves(filters: SaveFilters): Promise<SavesListResponse> {
@@ -47,7 +57,7 @@ export async function listSaves(filters: SaveFilters): Promise<SavesListResponse
   `;
 
   const total = rows[0]?.total ?? 0;
-  return { saves: rows, total, page, pageSize: PAGE_SIZE };
+  return { saves: rows.map(parseArrays), total, page, pageSize: PAGE_SIZE };
 }
 
 export async function getSaveById(id: string): Promise<Save | null> {
@@ -66,7 +76,7 @@ export async function getSaveById(id: string): Promise<Save | null> {
     WHERE s.id = ${id}
     GROUP BY s.id, u.name, u.image
   `;
-  return rows[0] ?? null;
+  return rows[0] ? parseArrays(rows[0]) : null;
 }
 
 export async function getSaveBySlug(slug: string): Promise<Save | null> {
@@ -85,7 +95,7 @@ export async function getSaveBySlug(slug: string): Promise<Save | null> {
     WHERE s.slug = ${slug}
     GROUP BY s.id, u.name, u.image
   `;
-  return rows[0] ?? null;
+  return rows[0] ? parseArrays(rows[0]) : null;
 }
 
 export async function createSave(params: {
@@ -128,7 +138,7 @@ export async function createSave(params: {
     )
     RETURNING *
   `;
-  return rows[0];
+  return parseArrays(rows[0]);
 }
 
 export async function incrementViewCount(id: string): Promise<void> {
@@ -208,6 +218,34 @@ export async function getUserRating(saveId: string, userId: string): Promise<num
     SELECT score FROM ratings WHERE save_id = ${saveId} AND user_id = ${userId}
   `;
   return rows[0]?.score ?? null;
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────────
+
+export async function upsertUser(params: {
+  email: string;
+  name: string | null;
+  image: string | null;
+  provider: string;
+  providerAccountId: string;
+}): Promise<{ id: string }> {
+  const rows = await db<{ id: string }[]>`
+    INSERT INTO users (email, name, image)
+    VALUES (${params.email}, ${params.name}, ${params.image})
+    ON CONFLICT (email) DO UPDATE SET
+      name  = EXCLUDED.name,
+      image = EXCLUDED.image
+    RETURNING id
+  `;
+  const userId = rows[0].id;
+
+  await db`
+    INSERT INTO accounts (user_id, type, provider, provider_account_id)
+    VALUES (${userId}, 'oauth', ${params.provider}, ${params.providerAccountId})
+    ON CONFLICT (provider, provider_account_id) DO NOTHING
+  `;
+
+  return { id: userId };
 }
 
 // ─── Slug generation ──────────────────────────────────────────────────────────

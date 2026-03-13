@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { auth } from '@/lib/auth';;
-import { getSaveById, getComments, getUserRating } from '@/lib/queries';
+import { getSaveBySlug, getComments, getUserRating } from '@/lib/queries';
 import { CIV_NAMES, LEADER_NAMES, DIFFICULTY_NAMES, SPEED_NAMES, SIZE_NAMES, ERA_NAMES, OPTION_NAMES, prettifyCityState } from '@/lib/civ5parser';
 import { CommentThread } from '@/components/CommentThread';
 import { StarRating } from '@/components/StarRating';
@@ -10,7 +10,7 @@ import { getDownloadUrl } from '@/lib/storage';
 type Params = { params: { id: string } };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const save = await getSaveById(params.id);
+  const save = await getSaveBySlug(params.id);
   if (!save) return { title: 'Save not found' };
   const civ = save.civilization ? (CIV_NAMES[save.civilization] ?? save.civilization) : 'Unknown';
   const diff = save.difficulty ? (DIFFICULTY_NAMES[save.difficulty] ?? save.difficulty) : '';
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function SavePage({ params }: Params) {
-  const [save, session] = await Promise.all([getSaveById(params.id), auth()]);
+  const [save, session] = await Promise.all([getSaveBySlug(params.id), auth()]);
   if (!save) notFound();
 
   const [comments, userRating, downloadUrl] = await Promise.all([
