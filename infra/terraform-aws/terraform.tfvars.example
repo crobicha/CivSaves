@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and fill in values
+# Never commit terraform.tfvars — it's in .gitignore
+
+aws_region  = "us-east-1"
+project     = "civ5saves"
+environment = "prod"
+db_password = "REPLACE_WITH_STRONG_PASSWORD"

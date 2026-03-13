@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Civ5 Save Inspector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold:    #c9a84c;
+    --gold-lt: #e8c97a;
+    --parch:   #f5edda;
+    --ink:     #1a1208;
+    --rust:    #7a3a1e;
+    --teal:    #1d6060;
+    --shadow:  rgba(10,5,0,0.55);
+    --panel:   rgba(255,247,228,0.92);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'EB Garamond', Georgia, serif;
+    background: var(--ink);
+    color: var(--parch);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Parchment map background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 30% 40%, #2a1a08 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 70% 70%, #0d2a20 0%, transparent 55%),
+      linear-gradient(135deg, #0e0905 0%, #1a1208 40%, #0d1a12 100%);
+    z-index: -2;
+  }
+  /* Subtle hex/grid texture */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52'%3E%3Cpolygon points='30,2 58,17 58,35 30,50 2,35 2,17' fill='none' stroke='%23c9a84c' stroke-width='0.3' opacity='0.08'/%3E%3C/svg%3E");
+    background-size: 60px 52px;
+    z-index: -1;
+  }
+
+  /* ── Layout ── */
+  .page { max-width: 900px; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+
+  /* ── Header ── */
+  header {
+    text-align: center;
+    padding: 2rem 0 2.5rem;
+    border-bottom: 1px solid rgba(201,168,76,0.3);
+    margin-bottom: 2.5rem;
+  }
+  header h1 {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: var(--gold-lt);
+    text-shadow: 0 0 40px rgba(201,168,76,0.4), 0 2px 8px var(--shadow);
+    line-height: 1.1;
+  }
+  header .subtitle {
+    margin-top: 0.6rem;
+    font-style: italic;
+    font-size: 1.05rem;
+    color: rgba(245,237,218,0.55);
+    letter-spacing: 0.03em;
+  }
+
+  /* ── Drop zone ── */
+  .dropzone {
+    border: 2px dashed rgba(201,168,76,0.45);
+    border-radius: 4px;
+    padding: 3.5rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    background: rgba(201,168,76,0.04);
+    position: relative;
+  }
+  .dropzone:hover,
+  .dropzone.dragover {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.09);
+  }
+  .dropzone input {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .dropzone .drop-icon {
+    font-size: 3rem;
+    display: block;
+    margin-bottom: 1rem;
+    filter: sepia(1) saturate(2);
+  }
+  .dropzone p { font-size: 1.1rem; color: rgba(245,237,218,0.7); }
+  .dropzone strong { color: var(--gold-lt); font-style: italic; }
+  .dropzone .hint {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    color: rgba(245,237,218,0.35);
+    font-family: monospace;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Error / loading ── */
+  .msg {
+    text-align: center; padding: 1.2rem;
+    border-radius: 4px; margin-top: 1.2rem;
+    font-size: 0.95rem;
+  }
+  .msg.error   { background: rgba(122,58,30,0.3); border: 1px solid rgba(200,80,50,0.4); color: #f4a070; }
+  .msg.loading { background: rgba(201,168,76,0.1); border: 1px solid rgba(201,168,76,0.25); color: var(--gold-lt); }
+
+  /* ── Results ── */
+  #results { margin-top: 2.5rem; animation: fadeUp 0.5s ease; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Save title banner ── */
+  .save-banner {
+    text-align: center;
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: linear-gradient(135deg, rgba(201,168,76,0.12), rgba(201,168,76,0.04));
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 4px;
+  }
+  .save-banner .player-name {
+    font-family: 'Cinzel', serif;
+    font-size: 1.8rem;
+    color: var(--gold-lt);
+    font-weight: 700;
+  }
+  .save-banner .civ-label {
+    margin-top: 0.3rem;
+    font-style: italic;
+    color: rgba(245,237,218,0.65);
+    font-size: 1rem;
+  }
+
+  /* ── Section grid ── */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: rgba(245,237,218,0.06);
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 4px;
+    padding: 1.2rem 1.4rem;
+  }
+  .panel.wide { grid-column: 1 / -1; }
+
+  .panel h2 {
+    font-family: 'Cinzel', serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    border-bottom: 1px solid rgba(201,168,76,0.2);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.9rem;
+  }
+
+  /* ── KV table ── */
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; align-items: baseline; }
+  .kv dt { color: rgba(245,237,218,0.45); font-size: 0.85rem; white-space: nowrap; }
+  .kv dd {
+    font-size: 1rem;
+    color: var(--parch);
+    font-variant-numeric: tabular-nums;
+  }
+  .kv dd.highlight { color: var(--gold-lt); font-weight: 500; }
+
+  /* ── Pill tags ── */
+  .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .tag {
+    display: inline-block;
+    padding: 0.2rem 0.7rem;
+    border-radius: 2px;
+    font-size: 0.82rem;
+    letter-spacing: 0.02em;
+    border: 1px solid;
+  }
+  .tag.civ   { background: rgba(29,96,96,0.3);  border-color: rgba(29,96,96,0.6);  color: #a0dcd0; }
+  .tag.city  { background: rgba(122,58,30,0.3); border-color: rgba(122,58,30,0.6); color: #f0b080; }
+  .tag.opt   { background: rgba(201,168,76,0.1); border-color: rgba(201,168,76,0.3); color: var(--gold-lt); }
+  .tag.dlc   { background: rgba(80,60,120,0.3); border-color: rgba(120,90,180,0.4); color: #c0a8f0; }
+
+  /* ── Version badge ── */
+  .version-badge {
+    display: inline-block;
+    margin-top: 1.5rem;
+    font-size: 0.78rem;
+    font-family: 'Courier New', monospace;
+    color: rgba(245,237,218,0.3);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Drop another ── */
+  .reset-btn {
+    display: block;
+    margin: 2rem auto 0;
+    padding: 0.65rem 2rem;
+    background: transparent;
+    border: 1px solid rgba(201,168,76,0.4);
+    color: var(--gold);
+    font-family: 'Cinzel', serif;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    border-radius: 2px;
+    text-transform: uppercase;
+    transition: background 0.2s, color 0.2s;
+  }
+  .reset-btn:hover { background: rgba(201,168,76,0.12); color: var(--gold-lt); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Civ V Save Inspector</h1>
+    <p class="subtitle">Drop a save file — all parsing happens in your browser</p>
+  </header>
+
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="fileInput" accept=".Civ5Save">
+    <span class="drop-icon">🗺️</span>
+    <p><strong>Drop your .Civ5Save file here</strong></p>
+    <p class="hint">.Civ5Save · client-side only · nothing is uploaded</p>
+  </div>
+  <div id="statusMsg"></div>
+  <div id="results"></div>
+</div>
+
+<script type="module">
+// ══════════════════════════════════════════════════════════════════════════════
+// Inline parser (same logic as civ5parser.js, self-contained for the demo)
+// ══════════════════════════════════════════════════════════════════════════════
+
+const CIV_NAMES = {
+  CIVILIZATION_AMERICA:'America',CIVILIZATION_ARABIA:'Arabia',CIVILIZATION_ASSYRIA:'Assyria',
+  CIVILIZATION_AUSTRIA:'Austria',CIVILIZATION_AZTEC:'Aztec',CIVILIZATION_BABYLON:'Babylon',
+  CIVILIZATION_BRAZIL:'Brazil',CIVILIZATION_BYZANTIUM:'Byzantium',CIVILIZATION_CARTHAGE:'Carthage',
+  CIVILIZATION_CELTS:'Celts',CIVILIZATION_CHINA:'China',CIVILIZATION_DENMARK:'Denmark',
+  CIVILIZATION_EGYPT:'Egypt',CIVILIZATION_ENGLAND:'England',CIVILIZATION_ETHIOPIA:'Ethiopia',
+  CIVILIZATION_FRANCE:'France',CIVILIZATION_GERMANY:'Germany',CIVILIZATION_GREECE:'Greece',
+  CIVILIZATION_HUNNIC:'Huns',CIVILIZATION_INCA:'Inca',CIVILIZATION_INDIA:'India',
+  CIVILIZATION_INDONESIA:'Indonesia',CIVILIZATION_IROQUOIS:'Iroquois',CIVILIZATION_JAPAN:'Japan',
+  CIVILIZATION_KOREA:'Korea',CIVILIZATION_MAYA:'Maya',CIVILIZATION_MONGOL:'Mongolia',
+  CIVILIZATION_MOROCCO:'Morocco',CIVILIZATION_NETHERLANDS:'Netherlands',CIVILIZATION_OTTOMAN:'Ottomans',
+  CIVILIZATION_PERSIA:'Persia',CIVILIZATION_POLAND:'Poland',CIVILIZATION_POLYNESIA:'Polynesia',
+  CIVILIZATION_PORTUGAL:'Portugal',CIVILIZATION_ROME:'Rome',CIVILIZATION_RUSSIA:'Russia',
+  CIVILIZATION_SHOSHONE:'Shoshone',CIVILIZATION_SIAM:'Siam',CIVILIZATION_SONGHAI:'Songhai',
+  CIVILIZATION_SPAIN:'Spain',CIVILIZATION_SWEDEN:'Sweden',CIVILIZATION_VENICE:'Venice',
+  CIVILIZATION_ZULU:'Zulu',
+};
+const LEADER_NAMES = {
+  LEADER_ALEXANDER:'Alexander',LEADER_ASHURBANIPAL:'Ashurbanipal',LEADER_ASKIA:'Askia',
+  LEADER_AUGUSTUS:'Augustus Caesar',LEADER_BISMARCK:'Bismarck',LEADER_BOUDICCA:'Boudicca',
+  LEADER_CATHERINE:'Catherine',LEADER_DARIUS:'Darius I',LEADER_DIDO:'Dido',
+  LEADER_ELIZABETH:'Elizabeth',LEADER_ENRICO:'Enrico Dandolo',LEADER_FRANZ_JOSEPH:'Maria Theresa',
+  LEADER_GAJAH_MADA:'Gajah Mada',LEADER_GANDHI:'Gandhi',LEADER_GENGHIS_KHAN:'Genghis Khan',
+  LEADER_GUSTAVUS_ADOLPHUS:'Gustavus Adolphus',LEADER_HAILE_SELASSIE:'Haile Selassie',
+  LEADER_HIAWATHA:'Hiawatha',LEADER_ISABELLA:'Isabella',LEADER_KAMEHAMEHA:'Kamehameha',
+  LEADER_KASIMIR:'Casimir III',LEADER_LINCOLN:'Abraham Lincoln',LEADER_MONTEZUMA:'Montezuma',
+  LEADER_NAPOLEON:'Napoleon',LEADER_NEBUCHADNEZZAR:'Nebuchadnezzar II',
+  LEADER_ODA_NOBUNAGA:'Oda Nobunaga',LEADER_PACHACUTI:'Pachacuti',LEADER_PACAL:'Pacal',
+  LEADER_PEDRO:'Pedro II',LEADER_POCATELLO:'Pocatello',LEADER_RAMESSES:'Ramesses II',
+  LEADER_RAMKHAMHAENG:'Ramkhamhaeng',LEADER_SELASSIE:'Haile Selassie',LEADER_SEJONG:'Sejong',
+  LEADER_SHAKA:'Shaka',LEADER_SULEIMAN:'Suleiman',LEADER_THEODORA:'Theodora',
+  LEADER_WILLIAM:'William',LEADER_WU_ZETIAN:'Wu Zetian',
+};
+const DIFFICULTY_NAMES = {
+  HANDICAP_SETTLER:'Settler',HANDICAP_CHIEFTAIN:'Chieftain',HANDICAP_WARLORD:'Warlord',
+  HANDICAP_PRINCE:'Prince',HANDICAP_KING:'King',HANDICAP_EMPEROR:'Emperor',
+  HANDICAP_IMMORTAL:'Immortal',HANDICAP_DEITY:'Deity',
+};
+const ERA_NAMES = {
+  ERA_ANCIENT:'Ancient',ERA_CLASSICAL:'Classical',ERA_MEDIEVAL:'Medieval',
+  ERA_RENAISSANCE:'Renaissance',ERA_INDUSTRIAL:'Industrial',ERA_MODERN:'Modern',
+  ERA_ATOMIC:'Atomic',ERA_INFORMATION:'Information',ERA_FUTURE:'Future',
+};
+const SPEED_NAMES = {GAMESPEED_QUICK:'Quick',GAMESPEED_STANDARD:'Standard',GAMESPEED_EPIC:'Epic',GAMESPEED_MARATHON:'Marathon'};
+const SIZE_NAMES  = {WORLDSIZE_DUEL:'Duel',WORLDSIZE_TINY:'Tiny',WORLDSIZE_SMALL:'Small',WORLDSIZE_STANDARD:'Standard',WORLDSIZE_LARGE:'Large',WORLDSIZE_HUGE:'Huge'};
+const OPTION_NAMES = {
+  GAMEOPTION_QUICK_COMBAT:'Quick Combat',GAMEOPTION_QUICK_MOVEMENT:'Quick Movement',
+  GAMEOPTION_POLICY_SAVING:'Policy Saving',GAMEOPTION_PROMOTION_SAVING:'Promotion Saving',
+  GAMEOPTION_DISABLE_START_BIAS:'No Start Bias',GAMEOPTION_RANDOM_PERSONALITIES:'Random Personalities',
+  GAMEOPTION_RAGING_BARBARIANS:'Raging Barbarians',GAMEOPTION_NO_BARBARIANS:'No Barbarians',
+  GAMEOPTION_SIMULTANEOUS_TURNS:'Simultaneous Turns',GAMEOPTION_DYNAMIC_TURNS:'Dynamic Turns',
+  GAMEOPTION_PITBOSS:'Pitboss',GAMEOPTION_COMPLETE_KILLS:'Complete Kills',
+  GAMEOPTION_NO_CITY_RAZING:'No City Razing',GAMEOPTION_ONE_CITY_CHALLENGE:'One City Challenge',
+  GAMEOPTION_NO_ESPIONAGE:'No Espionage',GAMEOPTION_NO_RELIGION:'No Religion',
+};
+const KNOWN_DLC = [
+  'Gods and Kings','Brave New World','Spain and Inca','Polynesia','Denmark','Korea',
+  'Mongolia','Babylon','Ancient Wonders','Civilization 5 Complete','Upgrade 1',
+  'DLC_SP_Maps','DLC_SP_Maps_2','DLC_SP_Maps_3',
+  'Expansion - Gods and Kings','Expansion - Brave New World',
+];
+
+function lookup(map, key) { return map[key] ?? prettifyKey(key); }
+function prettifyKey(k) { return (k||'').replace(/^[A-Z_]+?_(?=[A-Z])/, '').replace(/_/g,' ').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()); }
+function prettifyCS(k) { return k.replace(/^MINOR_CIV_/,'').replace(/_/g,' ').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()); }
+function dedup(a) { return [...new Set(a)]; }
+
+function seekToPrefix(bytes, view, pos, prefix, maxSkip=16) {
+  const pb = [...prefix].map(c=>c.charCodeAt(0));
+  for (let skip=0; skip<=maxSkip; skip++) {
+    const p = pos+skip;
+    const len = view.getUint32(p,true);
+    if (len>=prefix.length && len<256) {
+      let ok=true;
+      for (let j=0;j<pb.length;j++) { if(bytes[p+4+j]!==pb[j]){ok=false;break;} }
+      if (ok) return p;
+    }
+  }
+  return pos;
+}
+
+function scanForPrefix(bytes, view, dec, prefix) {
+  const pb=[...prefix].map(c=>c.charCodeAt(0));
+  const out=[];
+  let i=4;
+  while (i < bytes.length - prefix.length - 8) {
+    let m=true;
+    for (let j=0;j<pb.length;j++) { if(bytes[i+j]!==pb[j]){m=false;break;} }
+    if (m && i>=4) {
+      const len=view.getUint32(i-4,true);
+      if (len>=prefix.length && len<256) {
+        const s=dec.decode(bytes.slice(i,i+len));
+        if (/^[\x20-\x7E]+$/.test(s)) { out.push(s); i+=len; continue; }
+      }
+    }
+    i++;
+  }
+  return out;
+}
+
+function extractPlayerName(bytes, view, dec) {
+  const LEADER=[...'LEADER_'].map(c=>c.charCodeAt(0));
+  let lastEnd=-1;
+  for (let i=4;i<bytes.length-10;i++) {
+    let m=true; for(let j=0;j<LEADER.length;j++){if(bytes[i+j]!==LEADER[j]){m=false;break;}}
+    if (m&&i>=4) { const len=view.getUint32(i-4,true); if(len>=7&&len<100) lastEnd=i-4+4+len; }
+  }
+  if (lastEnd<0) return '';
+  let p=lastEnd;
+  for (let skip=0;skip<8;skip++,p++) {
+    if (p+4>=bytes.length) break;
+    const len=view.getUint32(p,true);
+    if (len>0&&len<64) {
+      const s=dec.decode(bytes.slice(p+4,p+4+len));
+      if (/^[\x20-\x7E]+$/.test(s)&&!/^[A-Z_]{4,}$/.test(s)) return s;
+    }
+  }
+  return '';
+}
+
+function parseCiv5Save(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view  = new DataView(buffer);
+  const dec   = new TextDecoder('latin1');
+
+  if (dec.decode(bytes.slice(0,4)) !== 'CIV5')
+    throw new Error('Not a valid Civ5 save file');
+
+  let pos = 4;
+  function u32() { const v=view.getUint32(pos,true); pos+=4; return v; }
+  function str() {
+    const len=u32();
+    if (len===0) return '';
+    if (len>4096) throw new Error(`Bad string length ${len} at 0x${(pos-4).toString(16)}`);
+    const s=dec.decode(bytes.slice(pos,pos+len)); pos+=len; return s;
+  }
+
+  u32(); // header marker = 8
+  const version = str();
+  const build   = str();
+
+  pos = seekToPrefix(bytes, view, pos, 'CIVILIZATION_', 12);
+
+  const civilization = str();
+  const difficulty   = str();
+  const startEra     = str();
+  const currentEra   = str();
+  const gameSpeed    = str();
+  const worldSize    = str();
+  const mapScript    = str();
+
+  const allCivs     = scanForPrefix(bytes, view, dec, 'CIVILIZATION_');
+  const allLeaders  = scanForPrefix(bytes, view, dec, 'LEADER_');
+  const allOptions  = scanForPrefix(bytes, view, dec, 'GAMEOPTION_');
+  const allCS       = scanForPrefix(bytes, view, dec, 'MINOR_CIV_');
+
+  const playerCiv    = civilization;
+  const playerLeader = allLeaders.find(l=>!l.includes('BARBARIAN')) ?? '';
+  const aiCivs       = dedup(allCivs).filter(s=>s!==playerCiv&&!s.includes('MINOR')&&!s.includes('BARBARIAN'));
+  const aiLeaders    = dedup(allLeaders).filter(l=>l!==playerLeader&&!l.includes('BARBARIAN'));
+  const cityStates   = dedup(allCS);
+  const gameOptions  = dedup(allOptions);
+  const playerName   = extractPlayerName(bytes, view, dec);
+
+  // DLC
+  const dlc = KNOWN_DLC.filter(d => {
+    const nb=[...d].map(c=>c.charCodeAt(0));
+    for (let i=4;i<bytes.length-nb.length;i++) {
+      let m=true; for(let j=0;j<nb.length;j++){if(bytes[i+j]!==nb[j]){m=false;break;}}
+      if (m) return true;
+    }
+    return false;
+  });
+
+  const mapType = mapScript.replace(/.*[\\\/]/,'').replace(/\.lua$/i,'') || mapScript;
+
+  return {
+    version, build, playerName,
+    civilization: lookup(CIV_NAMES, civilization),
+    leader:       lookup(LEADER_NAMES, playerLeader),
+    difficulty:   lookup(DIFFICULTY_NAMES, difficulty),
+    gameSpeed:    lookup(SPEED_NAMES, gameSpeed),
+    worldSize:    lookup(SIZE_NAMES, worldSize),
+    mapType,
+    startEra:     lookup(ERA_NAMES, startEra),
+    currentEra:   lookup(ERA_NAMES, currentEra),
+    aiCivs:       aiCivs.map(k=>lookup(CIV_NAMES,k)),
+    cityStates:   cityStates.map(prettifyCS),
+    gameOptions:  gameOptions.map(k=>lookup(OPTION_NAMES,k)),
+    dlc,
+  };
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// UI
+// ══════════════════════════════════════════════════════════════════════════════
+
+const dropzone  = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const statusMsg = document.getElementById('statusMsg');
+const results   = document.getElementById('results');
+
+function setStatus(msg, type='') {
+  statusMsg.innerHTML = msg ? `<div class="msg ${type}">${msg}</div>` : '';
+}
+
+function handleFile(file) {
+  if (!file) return;
+  if (!file.name.match(/\.Civ5Save$/i)) {
+    setStatus('⚠ Please select a .Civ5Save file.', 'error'); return;
+  }
+  setStatus('Reading save file…', 'loading');
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const meta = parseCiv5Save(e.target.result);
+      setStatus('');
+      render(meta, file.name);
+    } catch(err) {
+      setStatus(`Error: ${err.message}`, 'error');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function tag(text, cls) { return `<span class="tag ${cls}">${text}</span>`; }
+
+function render(m, filename) {
+  results.innerHTML = `
+    <div class="save-banner">
+      <div class="player-name">${esc(m.playerName || 'Unknown Player')}</div>
+      <div class="civ-label">${esc(m.leader)} · ${esc(m.civilization)}</div>
+    </div>
+
+    <div class="grid">
+      <!-- Game settings -->
+      <div class="panel">
+        <h2>Game Settings</h2>
+        <dl class="kv">
+          <dt>Difficulty</dt><dd class="highlight">${esc(m.difficulty)}</dd>
+          <dt>Speed</dt>     <dd>${esc(m.gameSpeed)}</dd>
+          <dt>Map Type</dt>  <dd>${esc(m.mapType)}</dd>
+          <dt>Map Size</dt>  <dd>${esc(m.worldSize)}</dd>
+          <dt>Start Era</dt> <dd>${esc(m.startEra)}</dd>
+          <dt>Current Era</dt><dd>${esc(m.currentEra)}</dd>
+        </dl>
+      </div>
+
+      <!-- Player -->
+      <div class="panel">
+        <h2>Player</h2>
+        <dl class="kv">
+          <dt>Username</dt>    <dd class="highlight">${esc(m.playerName || '—')}</dd>
+          <dt>Civilization</dt><dd>${esc(m.civilization)}</dd>
+          <dt>Leader</dt>      <dd>${esc(m.leader)}</dd>
+        </dl>
+      </div>
+
+      <!-- AI Civilizations -->
+      <div class="panel wide">
+        <h2>AI Civilizations (${m.aiCivs.length})</h2>
+        <div class="tags">${m.aiCivs.map(c=>tag(esc(c),'civ')).join('')}</div>
+      </div>
+
+      <!-- City States -->
+      <div class="panel">
+        <h2>City States (${m.cityStates.length})</h2>
+        <div class="tags">${m.cityStates.map(c=>tag(esc(c),'city')).join('')||'<em style="opacity:.4">None found</em>'}</div>
+      </div>
+
+      <!-- Game Options -->
+      <div class="panel">
+        <h2>Game Options</h2>
+        <div class="tags">${m.gameOptions.map(o=>tag(esc(o),'opt')).join('')||'<em style="opacity:.4">None</em>'}</div>
+      </div>
+
+      <!-- DLC -->
+      <div class="panel wide">
+        <h2>DLC / Expansions</h2>
+        <div class="tags">${m.dlc.map(d=>tag(esc(d),'dlc')).join('')||'<em style="opacity:.4">None detected</em>'}</div>
+      </div>
+    </div>
+
+    <div style="text-align:center">
+      <span class="version-badge">v${esc(m.version)} · build ${esc(m.build)} · ${esc(filename)}</span>
+      <br>
+      <button class="reset-btn" id="resetBtn">↑ Load Another Save</button>
+    </div>
+  `;
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    results.innerHTML = '';
+    fileInput.value = '';
+  });
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Events
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+dropzone.addEventListener('dragover',  e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  handleFile(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>

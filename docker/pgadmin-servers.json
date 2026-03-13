@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "civ5saves local",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "civ5saves",
+      "Username": "civ5saves",
+      "SSLMode": "prefer"
+    }
+  }
+}
