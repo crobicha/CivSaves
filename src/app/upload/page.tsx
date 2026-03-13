@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Upload Save' };
 
 export default async function UploadPage() {
   const session = await auth();
-  if (!session?.user) redirect('/login');
+  if (!session?.user) redirect('/api/auth/signin');
 
   return (
     <div className="max-w-2xl mx-auto">
