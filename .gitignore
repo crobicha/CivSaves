@@ -14,6 +14,7 @@ yarn-error.log
 .env.*.local
 !.env.example
 !.env.local.docker
+.env.staging
 
 # ── Terraform ──────────────────────────────────────────────────────────────────
 **/.terraform/
